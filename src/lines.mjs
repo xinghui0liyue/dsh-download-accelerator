@@ -108,7 +108,7 @@ export function buildCandidates(url, cfg, accelStates = []) {
       kind: 'accelerator',
       name: a.name || a.id,
       url: u.toString(),
-      proxy: 'http://127.0.0.1:' + a.port,
+      proxy: (a.socks ? 'socks5://127.0.0.1:' : 'http://127.0.0.1:') + a.port,
       note: a.note || '',
     })
   }

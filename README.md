@@ -61,13 +61,15 @@ DSH 的下载加速管理器：**测速选线 → 多连接分段下载 → 断�
   "name": "clash.meta",
   "type": "proxy",                      // proxy=本地代理端口（可当一条线路） / hosts=hosts+反代域名型 / driver=驱动型（只能看状态）
   "port": 7890,
+  "socks": false,                       // true = 该端口是 socks5（无认证）；默认 false = HTTP 代理
+  "procs": ["clash.meta-windows-386.exe"], // 可选：运行状态还要求进程在（多个客户端共用一个端口时用）
   "command": "D:\\path\\clash.meta.cmd",
   "appliesTo": ["*"],                   // 适用域名；"*"=全部
   "note": "本地 HTTP 代理"
 }
 ```
 
-- `proxy`：`appliesTo` 命中的 URL 会多一条 `accel:<id>` 线路（走 `http://127.0.0.1:<port>` 代理；https 走 CONNECT 隧道）。
+- `proxy`：`appliesTo` 命中的 URL 会多一条 `accel:<id>` 线路（走 `http://127.0.0.1:<port>` 代理；https 走 CONNECT 隧道）。`socks: true` 时走 `socks5://127.0.0.1:<port>`（标准无认证 SOCKS5，域名交给代理解析）。配了 `procs` 时，「运行中」= 端口在听 且 进程在。
 - `hosts`：对名单内域名「直连 = 走它」；状态里会显示进程在不在 + hosts 条目有没有生效。配 `procs: ["Steam++.exe"]`。
 - `driver`：只加速特定程序（如 UU 只对 Steam）；只能看状态，借不到。
 - 自动启动（`allowAcceleratorStart: true`）：只尝试「未运行 + appliesTo 命中」的 `proxy` 型；启动后等端口就绪（`startWaitSec`，默认 20 秒）再测速；没帮上忙或下载失败 → 停掉本次启动的那个进程（不是本次启动的不动）。

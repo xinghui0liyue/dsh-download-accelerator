@@ -21,6 +21,8 @@
   //   "name": "clash.meta",
   //   "type": "proxy",                       // proxy=本地代理端口 / hosts=hosts+反代域名型 / driver=驱动型（只能看状态）
   //   "port": 7890,
+  //   "socks": false,                        // true = 该端口是 socks5（无认证）；默认 false = HTTP 代理
+  //   "procs": ["clash.meta-windows-386.exe"], // 可选：运行状态还要求进程在（多个客户端共用一个端口时用）
   //   "command": "D:\\qiang\\...\\1.clash.meta.cmd",
   //   "appliesTo": ["*"],                    // 适用哪些域名；"*"=全部
   //   "note": "本地 HTTP 代理，可带任意域名"

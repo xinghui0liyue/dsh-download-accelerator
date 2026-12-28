@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // dsh-download-accelerator 自测：node test/run.mjs
 import http from 'node:http'
+import net from 'node:net'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
@@ -87,6 +88,64 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const PORT = server.address().port
 const BASE = 'http://127.0.0.1:' + PORT
+
+// ---------- 本地 mock socks5 代理（无认证，只做 CONNECT 域名隧道） ----------
+const socksLog = []
+const socksConns = new Set()
+const socksServer = net.createServer((c) => {
+  socksConns.add(c)
+  c.on('close', () => socksConns.delete(c))
+  let stage = 'greet'
+  let buf = Buffer.alloc(0)
+  c.on('error', () => {})
+  const onData = (chunk) => {
+    buf = Buffer.concat([buf, chunk])
+    if (stage === 'greet') {
+      if (buf.length < 2) return
+      const n = buf[1]
+      if (buf.length < 2 + n) return
+      buf = buf.subarray(2 + n)
+      c.write(Buffer.from([0x05, 0x00]))
+      stage = 'req'
+    }
+    if (stage === 'req') {
+      if (buf.length < 5) return
+      const atyp = buf[3]
+      let host, port, used
+      if (atyp === 1) {
+        if (buf.length < 10) return
+        host = Array.from(buf.subarray(4, 8)).join('.')
+        port = buf.readUInt16BE(8)
+        used = 10
+      } else if (atyp === 3) {
+        const l = buf[4]
+        if (buf.length < 5 + l + 2) return
+        host = buf.subarray(5, 5 + l).toString('utf8')
+        port = buf.readUInt16BE(5 + l)
+        used = 5 + l + 2
+      } else {
+        c.destroy()
+        return
+      }
+      buf = buf.subarray(used)
+      socksLog.push(host + ':' + port)
+      stage = 'tunnel'
+      c.removeListener('data', onData)
+      const up = net.connect(port, host, () => {
+        c.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]))
+        if (buf.length) up.write(buf)
+        c.pipe(up)
+        up.pipe(c)
+      })
+      socksConns.add(up)
+      up.on('close', () => socksConns.delete(up))
+      up.on('error', () => c.destroy())
+    }
+  }
+  c.on('data', onData)
+})
+await new Promise((r) => socksServer.listen(0, '127.0.0.1', r))
+const SOCKS_PORT = socksServer.address().port
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-dl-accel-test-'))
 
 try {
@@ -184,6 +243,22 @@ try {
   truthy(a2.running === false, 'acceleratorState：端口没听 = not running')
   const a3 = await acceleratorState({ id: 'uu', name: 'UU', type: 'driver', procs: ['__no_such_process__.exe'] }, ['explorer.exe'])
   truthy(a3.running === false, 'acceleratorState：进程不在 = not running')
+  const a4 = await acceleratorState({ id: 'p1', type: 'proxy', port: PORT, procs: ['__no_such_process__.exe'] }, ['explorer.exe'])
+  truthy(a4.running === false, 'acceleratorState：端口在听但进程不匹配 → not running')
+  const a5 = await acceleratorState({ id: 'p2', type: 'proxy', port: PORT, procs: ['explorer'] }, ['explorer.exe'])
+  truthy(a5.running === true, 'acceleratorState：端口在听 + 进程匹配 → running')
+
+  // ---------- socks5 代理 ----------
+  section('socks5 代理')
+  const socksState = [{ id: 'hy', name: 'hysteria', type: 'proxy', running: true, appliesTo: ['*'], accel: { id: 'hy', name: 'hysteria', type: 'proxy', port: 1080, socks: true, appliesTo: ['*'] } }]
+  const scLine = buildCandidates('https://example.com/x.zip', cfg0, socksState).find((c) => c.id === 'accel:hy')
+  truthy(scLine && scLine.proxy === 'socks5://127.0.0.1:1080', 'socks 加速器 → 候选 proxy 用 socks5://')
+  const pSocks = await probeCandidate({ id: 'accel:hy', kind: 'accelerator', name: 'socks', url: BASE + '/file.bin', proxy: 'socks5://127.0.0.1:' + SOCKS_PORT }, { probeBytes: 65536, timeoutMs: 5000 })
+  truthy(pSocks.ok === true && pSocks.bytes === 65536 && pSocks.totalBytes === DATA.length, 'probe 走 socks5 代理（隧道 + Range）')
+  truthy(socksLog.includes('127.0.0.1:' + PORT), 'socks5 服务器收到 CONNECT（域名交给代理解析）')
+  const outSocks = path.join(tmpRoot, 'out-socks.bin')
+  const rSocks = await downloadFile({ id: 'accel:hy', url: BASE + '/file.bin', proxy: 'socks5://127.0.0.1:' + SOCKS_PORT }, { out: outSocks, sha256: DATA_SHA, concurrency: 2, chunkSizeBytes: 512 * 1024 })
+  truthy(rSocks.sha256 === DATA_SHA && Buffer.compare(fs.readFileSync(outSocks), DATA) === 0, '分段下载走 socks5 代理')
 
   // ---------- 文案渲染 ----------
   section('通知文案')
@@ -279,6 +354,9 @@ try {
   bad('顶层', e)
 } finally {
   try { server.close() } catch { /* 忽略 */ }
+  for (const s of socksConns) { try { s.destroy() } catch { /* 忽略 */ } }
+  try { if (socksServer.closeAllConnections) socksServer.closeAllConnections() } catch { /* 忽略 */ }
+  try { socksServer.close() } catch { /* 忽略 */ }
   try { await fsp.rm(tmpRoot, { recursive: true, force: true }) } catch { /* 忽略 */ }
 }
 

@@ -75,12 +75,22 @@ function procMatches(procs, names) {
   })
 }
 
+function hasProcs(a) {
+  return Array.isArray(a && a.procs) && a.procs.length > 0
+}
+
+// 需要读进程列表的条目：非 proxy 型，或带 procs 的 proxy 型（多个客户端共用同一端口时靠进程名分辨）。
+function needsProcs(a) {
+  return (a.type || 'proxy') !== 'proxy' || hasProcs(a)
+}
+
 export async function acceleratorState(a, procs) {
   const type = a.type || 'proxy'
   let running = false
   let active = null
   if (type === 'proxy') {
-    running = a.port ? await checkPort('127.0.0.1', a.port) : false
+    const portUp = a.port ? await checkPort('127.0.0.1', a.port) : false
+    running = portUp && (!hasProcs(a) || procMatches(procs, a.procs))
   } else {
     running = procMatches(procs, a.procs || [])
     if (type === 'hosts') {
@@ -104,7 +114,7 @@ export async function acceleratorState(a, procs) {
 export async function acceleratorStates(cfg) {
   const list = Array.isArray(cfg && cfg.accelerators) ? cfg.accelerators : []
   if (list.length === 0) return []
-  const needProcs = list.some((a) => (a.type || 'proxy') !== 'proxy')
+  const needProcs = list.some(needsProcs)
   const procs = needProcs ? await listProcesses() : []
   const out = []
   for (const a of list) out.push(await acceleratorState(a, procs))
@@ -150,7 +160,7 @@ export function killTree(pid) {
  *       要求管理员权限的（UAC）也会弹 UAC——这两种躲不掉。
  */
 export async function startAccelerator(a, cfg = {}) {
-  const before = await acceleratorState(a, (a.type || 'proxy') === 'proxy' ? [] : await listProcesses())
+  const before = await acceleratorState(a, needsProcs(a) ? await listProcesses() : [])
   if (before.running) return { attempted: false, pid: null, running: true, error: null }
   if (!a.command) return { attempted: false, pid: null, running: false, error: '没有配置启动命令（command）' }
   const spawned = spawnAccelerator(a)
@@ -160,7 +170,7 @@ export async function startAccelerator(a, cfg = {}) {
   let st = before
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 500))
-    st = await acceleratorState(a, (a.type || 'proxy') === 'proxy' ? [] : await listProcesses())
+    st = await acceleratorState(a, needsProcs(a) ? await listProcesses() : [])
     if (st.running) return { attempted: true, pid: spawned.pid, running: true, error: null }
   }
   return { attempted: true, pid: spawned.pid, running: false, error: '启动后 ' + waitSec + ' 秒内没就绪' }
