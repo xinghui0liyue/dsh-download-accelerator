@@ -1,0 +1,46 @@
+{
+  // dsh-download-accelerator 配置（$DSH_HOME/download-accelerator/config.json，热读，支持 // 注释）
+  "enabled": true,
+
+  // 是否允许工具/下载任务按 accelerators 里配置的启动命令去启动加速器。默认 false（不启动）。
+  "allowAcceleratorStart": false,
+
+  "lines": {
+    "direct": true,               // 直连线路
+    "mirrors": true,              // 公共镜像线路（github->ghproxy / raw->jsdelivr / hf->hf-mirror / pypi->tuna,aliyun / npm->npmmirror）
+    "disabledMirrors": [],        // 要关掉的镜像 id：ghproxy / jsdelivr / hf-mirror / tuna-pypi / aliyun-pypi / npmmirror
+    "probeBytes": 1048576,        // 每条线路探测时取多少字节（1MB）
+    "probeTimeoutMs": 8000,       // 单条线路探测超时
+    "maxAttempts": 2              // 下载时按探测速度依次尝试几条线路（失败换下一条）
+  },
+
+  // 本机已有加速器（默认空，不扫描；用 node tools/init.mjs 问答式添加）
+  // 例：
+  // {
+  //   "id": "clash",
+  //   "name": "clash.meta",
+  //   "type": "proxy",                       // proxy=本地代理端口 / hosts=hosts+反代域名型 / driver=驱动型（只能看状态）
+  //   "port": 7890,
+  //   "command": "D:\\qiang\\...\\1.clash.meta.cmd",
+  //   "appliesTo": ["*"],                    // 适用哪些域名；"*"=全部
+  //   "note": "本地 HTTP 代理，可带任意域名"
+  // }
+  "accelerators": [],
+
+  "download": {
+    "dir": "",                     // 默认保存目录；空 = $DSH_HOME/download-accelerator/downloads
+    "concurrency": 8,              // 分段下载并发数
+    "chunkSizeMB": 4,              // 分段大小（MB）
+    "retries": 2,                  // 单段重试次数
+    "requestTimeoutMs": 30000,     // 单次请求空闲超时
+    "timeoutMs": 1800000           // 整个下载任务的超时（默认 30 分钟，0=不限）
+  },
+
+  "notify": {
+    "pollMs": 3000,                // 轮询 pending 通知的间隔
+    "dir": ""                      // 任务目录；空 = $DSH_HOME/download-accelerator/tasks
+  },
+
+  "tools": { "enabled": true },
+  "ui": { "enabled": true }
+}

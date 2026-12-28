@@ -1,0 +1,43 @@
+{
+  "name": "dsh-download-accelerator",
+  "version": "0.1.0",
+  "description": "Download accelerator for DSH: probe direct / public mirror / local proxy lines, pick the fastest, download with multi-connection ranges, resume, sha256 check, line failover - and notify the originating session when done.",
+  "license": "MIT",
+  "keywords": [
+    "deepseek",
+    "dsh",
+    "dsh-plugin",
+    "download",
+    "accelerator",
+    "mirror"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "config",
+    "tools",
+    "cordis.patch.yml"
+  ],
+  "scripts": {
+    "test": "node test/run.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}
