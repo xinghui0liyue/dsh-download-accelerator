@@ -6,6 +6,19 @@ DSH 的下载加速管理器：**测速选线 → 多连接分段下载 → 断�
 - 本机加速器（clash、Watt Toolkit、UU……）由你自己决定要不要列进配置：默认空、不扫描；用 `node tools/init.mjs` 问答式添加。
 - `allowAcceleratorStart` 默认 **false**：只测已在运行的线路，不会去启动任何加速器。打开后才会按配置的启动命令尝试启动（GUI 型启动可能弹窗，要 UAC 的仍会弹 UAC）。
 
+## 背景
+
+写这个插件之前，这些东西都是一趟一趟手工试出来的：
+
+- **下大模型**：Ollama 安装包 2012MB，直连时快时慢 → 拆成小块分片下；有一块因为镜像回了 200 全文件响应，被写成 218MB 的坏块、sha256 不符 → 改成只认 206 + Content-Range，坏的只重下那一块。qwen2.5:7b 的 4.47GB GGUF 也是从镜像拉的。
+- **下 Godot 4.8**：GitHub 直连 connection reset → 换 ghproxy.net 加 16 并发分段，67MB 编辑器 4 分 19 秒下完；1.29GB 导出模板分片长度不符 → 断 → 断点续传补剩下 470MB，前后约 1 小时才合并好。
+- **下评测数据集**：HF 直连超时 → hf-mirror 429 → 通了只有 70KB/s → 16 并发分段下 277MB 的 B01；B11 的 GitHub raw 超时 → 换 jsdelivr；B14 的 datasets-server 不通 → 下 parquet 自己转；pyarrow 的 wheel 在清华 PyPI 只有 20–30KB/s → curl 续传下完本地装。
+- **装 pip 包**：bitsandbytes 44.3MB，官方 PyPI 上 8 分钟一动不动 → 换阿里云镜像约 500KB/s 下完。
+- **看着没反应**：常常进程还挂着、连接其实已经断了（下载停在某个分段，日志不再前进）→ 得去看日志、发现不涨了，再手动换连接重来。
+- **本机加速器各有各的脾气**：clash.meta 开 7890 是通用 HTTP 代理，什么域名都能带；Watt Toolkit 是 hosts + 本地反代，只对它名单里的域名（Steam、Twitch 等）生效，还会让「直连」撞上自签证书；UU 是驱动层，只加速 Steam 自己，别的程序借不到。
+
+每次都要：挨个源试、量速度、分段并发、断点续传、校验 sha256、坏了重下、换线路。这个插件就是把这套流程做成工具：`net_lines` 先测速选线，`net_download` 后台下载、失败换线、跑完通知会话。
+
 ## 两个工具
 
 | 工具 | 干什么 |
