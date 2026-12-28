@@ -130,7 +130,7 @@ export async function runJob(jobFile) {
           },
         })
         chosen = p
-        avgKbps = Math.round(result.bytes / Math.max(0.001, (Date.now() - startedMs) / 1000) / 1024)
+        avgKbps = Math.round((result.bytes / Math.max(0.001, (Date.now() - startedMs) / 1000) / 1024) * 10) / 10
         if (result.resumedBytes > 0) log('其中续传字节：' + result.resumedBytes)
         log('下载完成：' + fmtBytes(result.bytes) + '，线路 ' + p.id + '，用时 ' + fmtDur(Date.now() - startedMs))
         lastError = null
