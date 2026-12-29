@@ -28,6 +28,30 @@ DSH 的下载加速管理器：**测速选线 → 多连接分段下载 → 断�
 
 `net_download` 参数：`url`（必填）、`out`（保存路径；默认放配置的下载目录 + URL 文件名）、`sha256`（给了就校验）、`line`（指定线路 id）、`concurrency`、`timeoutSec`、`label`、`note`。
 
+## 脚本
+
+### 测速：`tools/probe-lines.mjs`
+
+```
+node tools/probe-lines.mjs <url> [--times N] [--id a,b] [--no-direct] [--timeout ms] [--bytes N] [--config path] [--out file]
+```
+
+给一个网址，逐条测「直连 + 配置里的 proxy 型加速器线路」：每条取一小段（默认 1MB、超时 8 秒）看通不通、多少 KB/s，最后打一张汇总。
+
+- 线路、端口、socks 还是 http、启动命令都从配置读（默认 `$DSH_HOME/download-accelerator/config.json`，`--config` 可换）；脚本里不写死本机路径、线路名或网址，放哪台机器都能用。
+- `allowAcceleratorStart` 为 true 时才会启动未运行的线路（启动 → 等端口就绪 → 测速 → 停掉本次启动的）；为 false 时未运行的标「跳过」，只测已在运行的。原本就在运行的线路不动。
+- 用法例：`node tools/probe-lines.mjs https://yyg2.app/ --times 3`。分钟级的活，用 `run_long_task` 跑，别干等。
+
+**它只验证「本地链路能不能连通到目标网址」**——HTTP 通得了不代表页面能用：
+
+- hosts 型（Watt Toolkit）只对它名单里的域名生效，域名不在名单里就管不到（要先把域名加进它的名单）；这种线路测出来「没加速」是正常的。
+- driver 型（UU）只加速它管的那个程序，别的程序借不到，脚本也测不到。
+- 站点自己挡脚本时也会「不通」：gitgud.io 各条线路（含直连）全回 403，页面是 Cloudflare 的拦截页，带 Chrome 的 UA 也一样；换真浏览器走 shadowquic 打开就正常了。所以全 403 时先别判线路死了，用浏览器试一次。
+
+### 让浏览器走某条线路（快捷方式）
+
+每条 proxy 线路都能拉一个「浏览器走它」的快捷方式：桌面双击 → 端口没起就先起加速器（可见的控制台窗口，关掉窗口即停）→ 关掉旧浏览器 → 带 `--proxy-server=socks5://127.0.0.1:4080`（http 线路用 `http://127.0.0.1:<port>`）重新启动。
+
 ## 默认镜像线路
 
 | id | 命中域名 | 改写 |
@@ -119,4 +143,5 @@ src/runner.mjs      脱离进程的下载 runner
 src/notify.mjs      完成通知轮询 + 状态路由
 src/tools.mjs       net_lines / net_download 定义
 tools/init.mjs      安装向导（问答式）
+tools/probe-lines.mjs 命令行线路测速：node tools/probe-lines.mjs <url> [--times N] [--id a,b]（读配置；allowAcceleratorStart=true 才会启动未运行的线路）
 ```
